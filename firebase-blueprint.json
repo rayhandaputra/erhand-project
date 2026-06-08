@@ -1,0 +1,53 @@
+{
+  "entities": {
+    "Project": {
+      "title": "Project",
+      "description": "Represents a software project or workspace.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "The name of the project." },
+        "description": { "type": "string", "description": "A detailed description." },
+        "deadline": { "type": "string", "format": "date-time" },
+        "status": { 
+          "type": "string", 
+          "enum": ["PLANNING", "ACTIVE", "TESTING", "UAT", "COMPLETED"] 
+        },
+        "ownerId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "status", "ownerId", "createdAt"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "A single unit of work within a project (Scrum/Agile).",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "status": { 
+          "type": "string", 
+          "enum": ["BACKLOG", "TODO", "IN_PROGRESS", "REVIEW", "DONE"] 
+        },
+        "priority": { 
+          "type": "string", 
+          "enum": ["LOW", "MEDIUM", "HIGH"] 
+        },
+        "order": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectId", "title", "status", "order", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/projects/{projectId}": {
+      "schema": "Project",
+      "description": "The main projects collection."
+    },
+    "/projects/{projectId}/tasks/{taskId}": {
+      "schema": "Task",
+      "description": "Tasks belonging to a specific project."
+    }
+  }
+}

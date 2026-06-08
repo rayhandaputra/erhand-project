@@ -1,0 +1,102 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Phase 3: Primitive Definitions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(ownerId) {
+      return isSignedIn() && request.auth.uid == ownerId;
+    }
+
+    // Phase 2 & 4: Relationship Mapping & Validation Blueprints
+    
+    // Project Validation
+    function isValidProject(data) {
+      return data.keys().hasAll(['name', 'status', 'ownerId', 'createdAt'])
+        && data.name is string && data.name.size() <= 100
+        && (data.get('description', '') is string && data.get('description', '').size() <= 1000)
+        && data.status in ['PLANNING', 'ACTIVE', 'TESTING', 'UAT', 'COMPLETED']
+        && data.ownerId == request.auth.uid;
+    }
+
+    // Task Validation
+    function isValidTask(data) {
+      return data.keys().hasAll(['projectId', 'title', 'status', 'order', 'createdAt'])
+        && data.title is string && data.title.size() <= 100
+        && (data.get('description', '') is string && data.get('description', '').size() <= 1000)
+        && data.status in ['BACKLOG', 'TODO', 'IN_PROGRESS', 'REVIEW', 'DONE']
+        && (data.get('priority', 'LOW') in ['LOW', 'MEDIUM', 'HIGH'])
+        && data.order is number
+        && data.projectId is string;
+    }
+
+    // Match Blocks
+    
+    match /projects/{projectId} {
+      allow get: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      
+      allow create: if isSignedIn() 
+        && isValidId(projectId)
+        && isValidProject(incoming())
+        && incoming().createdAt == request.time;
+        
+      allow update: if isSignedIn()
+        && isValidProject(incoming())
+        && isOwner(existing().ownerId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && (
+          incoming().diff(existing()).affectedKeys().hasAny(['name', 'description', 'status', 'deadline'])
+        );
+        
+      allow delete: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      // Sub-collection: Tasks
+      match /tasks/{taskId} {
+        allow get: if isSignedIn() && get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+        allow list: if isSignedIn() && get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+        
+        allow create: if isSignedIn()
+          && isValidId(taskId)
+          && isValidTask(incoming())
+          && incoming().projectId == projectId
+          && incoming().createdAt == request.time;
+          
+        allow update: if isSignedIn()
+          && isValidTask(incoming())
+          && get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid
+          && incoming().projectId == existing().projectId
+          && incoming().createdAt == existing().createdAt
+          && (
+            incoming().diff(existing()).affectedKeys().hasAny(['title', 'description', 'status', 'priority', 'order', 'updatedAt', 'deadline'])
+          );
+          
+        allow delete: if isSignedIn() && get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+      }
+    }
+
+    match /users/{userId} {
+      allow read, write: if isSignedIn() && request.auth.uid == userId;
+    }
+  }
+}
